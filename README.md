@@ -61,7 +61,7 @@ content script  ── post text ──► background.js  ── HTTP ──► 
 * **Who can call the server:** the server listens only on `127.0.0.1`. It accepts requests only from this extension, by checking the `Origin` header against the extension's fixed ID.
 * **Where the logic lives:** banding happens on the server, so `scripts/evaluate.py` measures exactly what the badges show.
 
-The full design is in [docs/designs/unslop.md](docs/designs/unslop.md).
+The full design is in [specs/designs/unslop.md](specs/designs/unslop.md).
 
 ## Requirements
 
