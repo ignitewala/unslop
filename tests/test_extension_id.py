@@ -14,3 +14,5 @@ def test_manifest_has_no_web_accessible_resources():
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     assert "web_accessible_resources" not in manifest
     assert manifest["host_permissions"] == [f"http://{config.HOST}:{config.PORT}/*"]
+    # storage holds only the "Check for slop" switch.
+    assert manifest.get("permissions") == ["storage"]

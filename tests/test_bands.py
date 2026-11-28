@@ -30,3 +30,17 @@ def test_human_boundary():
 def test_ai_boundary():
     assert band(0.8499) == "unclear"
     assert band(0.85) == "likely_ai"
+
+
+def test_quality_label_is_most_likely_class():
+    from server.bands import quality_label
+
+    assert quality_label({"high": 0.1, "medium": 0.3, "low": 0.6}) == "low"
+    assert quality_label({"high": 0.5, "medium": 0.4, "low": 0.1}) == "high"
+
+
+def test_clickbait_boundary():
+    from server.bands import clickbait_label
+
+    assert clickbait_label(0.4999, 0.5) == "unlikely"
+    assert clickbait_label(0.5, 0.5) == "likely"

@@ -38,6 +38,40 @@ function badgeTooltip(state, details) {
   return parts.filter(Boolean).join(" · ");
 }
 
+const SLOP_LABELS = Object.freeze({
+  likely_slop: "Slop",
+  some_signs: "Some slop signs",
+  no_signs: "No slop signs",
+});
+
+// The slop badge and its reasons, shown as text rather than hidden in a
+// tooltip, because slop is a judgement and the reader should see why.
+function renderSlop(container, slop) {
+  container.textContent = "";
+  if (!slop) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  const badge = document.createElement("span");
+  badge.className = `unslop-badge unslop-slop-${slop.verdict}`;
+  badge.textContent = SLOP_LABELS[slop.verdict] || slop.verdict;
+  badge.title = "Slop check: rules plus optional quality and clickbait models. A judgement, not proof.";
+  container.appendChild(badge);
+  const parts = [];
+  if (slop.reasons && slop.reasons.length > 0) parts.push(slop.reasons.join(" · "));
+  // Evidence against slop, e.g. "describes a specific problem and how it was solved".
+  if (slop.counter_reasons && slop.counter_reasons.length > 0) {
+    parts.push(`but: ${slop.counter_reasons.join(" · ")}`);
+  }
+  if (parts.length > 0) {
+    const reasons = document.createElement("span");
+    reasons.className = "unslop-reasons";
+    reasons.textContent = parts.join(" — ");
+    container.appendChild(reasons);
+  }
+}
+
 function renderBadge(postEl, state, details) {
   let row = postEl.querySelector(":scope [data-unslop-row]");
   if (!row) {
@@ -47,6 +81,11 @@ function renderBadge(postEl, state, details) {
     const badge = document.createElement("span");
     badge.setAttribute("data-unslop", "");
     row.appendChild(badge);
+    const slop = document.createElement("span");
+    slop.className = "unslop-slop";
+    slop.setAttribute("data-unslop-slop", "");
+    slop.hidden = true;
+    row.appendChild(slop);
     const anchor = getBadgeAnchor(postEl);
     if (anchor === postEl) postEl.prepend(row);
     else anchor.before(row);
@@ -55,6 +94,7 @@ function renderBadge(postEl, state, details) {
   badge.className = `unslop-badge unslop-${state}`;
   badge.textContent = BADGE_LABELS[state] || state;
   badge.title = badgeTooltip(state, details);
+  renderSlop(row.querySelector("[data-unslop-slop]"), details && details.slop);
 }
 
 function removeBadge(postEl) {

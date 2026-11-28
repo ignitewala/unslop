@@ -8,4 +8,6 @@ const UNSLOP_CONFIG = Object.freeze({
   batchSize: 8,
   flushMs: 300,
   requestTimeoutMs: 10000,
+  // "Check for slop" is on until the user turns it off in the popup.
+  slopCheckDefault: true,
 });

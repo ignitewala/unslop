@@ -13,6 +13,10 @@ const stats = {
 let queue = []; // [{id, text, el}]
 let flushTimer = null;
 let inFlight = false;
+// The popup's "Check for slop" switch, saved in chrome.storage.local.
+let slopCheck = UNSLOP_CONFIG.slopCheckDefault;
+// Bumped when the switch changes, so replies to older requests are ignored.
+let generation = 0;
 
 const visibility = new IntersectionObserver(onVisibilityChange, {
   threshold: UNSLOP_CONFIG.visibleRatio,
@@ -122,11 +126,17 @@ function flush() {
   if (inFlight || queue.length === 0) return;
 
   const batch = queue.splice(0, UNSLOP_CONFIG.batchSize);
+  const sentGeneration = generation;
   inFlight = true;
   chrome.runtime.sendMessage(
-    { type: "score", items: batch.map(({ id, text }) => ({ id, text })) },
+    { type: "score", items: batch.map(({ id, text }) => ({ id, text })), slop: slopCheck },
     (response) => {
       inFlight = false;
+      if (sentGeneration !== generation) {
+        // The switch changed while this batch was out; its posts were reset.
+        if (queue.length > 0) scheduleFlush();
+        return;
+      }
       stats.pending -= batch.length;
       // lastError: the extension was reloaded or the service worker failed.
       const failed = chrome.runtime.lastError || !response || response.error;
@@ -168,5 +178,39 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 });
 
-registerPosts();
-mutations.observe(document.body, { childList: true, subtree: true });
+// Forget every result and score visible posts again, e.g. after the slop
+// switch changes. Re-observing a post makes the IntersectionObserver report
+// it again, which restarts its dwell timer.
+function rescoreAll() {
+  generation += 1;
+  results.clear();
+  queue = [];
+  clearTimeout(flushTimer);
+  flushTimer = null;
+  stats.scored = 0;
+  stats.pending = 0;
+  for (const reason of Object.keys(stats.skipped)) stats.skipped[reason] = 0;
+  for (const el of document.querySelectorAll("[data-unslop-id]")) {
+    clearTimeout(dwellTimers.get(el));
+    dwellTimers.delete(el);
+    removeBadge(el);
+    delete el.dataset.unslopState;
+    visibility.unobserve(el);
+    visibility.observe(el);
+  }
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !("slopCheck" in changes)) return;
+  slopCheck = Boolean(changes.slopCheck.newValue);
+  rescoreAll();
+});
+
+chrome.storage.local
+  .get({ slopCheck: UNSLOP_CONFIG.slopCheckDefault })
+  .catch(() => ({ slopCheck: UNSLOP_CONFIG.slopCheckDefault }))
+  .then((saved) => {
+    slopCheck = Boolean(saved.slopCheck);
+    registerPosts();
+    mutations.observe(document.body, { childList: true, subtree: true });
+  });

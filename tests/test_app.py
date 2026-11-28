@@ -35,9 +35,36 @@ def detector():
     )
 
 
+class FakeSignals:
+    def __init__(self):
+        self.calls = []
+
+    def loaded(self):
+        return {"quality": "fake/quality@1", "clickbait": "fake/clickbait@1"}
+
+    def score(self, text):
+        self.calls.append(text)
+        return {
+            "quality": {"label": "low", "probabilities": {"high": 0.1, "medium": 0.2, "low": 0.7}},
+            "clickbait": {"label": "likely", "p_clickbait": 0.8},
+        }
+
+
 @pytest.fixture
 def client(detector):
     app = create_app(lambda: detector, allowed_extension_id=EXT_ID)
+    with TestClient(app, base_url="http://127.0.0.1:8765") as c:
+        yield c
+
+
+@pytest.fixture
+def signals():
+    return FakeSignals()
+
+
+@pytest.fixture
+def client_with_signals(detector, signals):
+    app = create_app(lambda: detector, allowed_extension_id=EXT_ID, load_signals=lambda: signals)
     with TestClient(app, base_url="http://127.0.0.1:8765") as c:
         yield c
 
@@ -69,7 +96,7 @@ def test_score_keeps_order_and_bands(client):
 def test_short_text_skips_detector(client, detector):
     response = client.post("/score", json={"texts": ["too short"]}, headers=ALLOWED)
     assert response.json()["results"] == [
-        {"band": "too_short", "p_ai": None, "words": 2, "tokens": None}
+        {"band": "too_short", "p_ai": None, "words": 2, "tokens": None, "signals": None, "slop": None}
     ]
     assert detector.calls == []
 
@@ -101,3 +128,43 @@ def test_wrong_host_is_rejected(client):
 def test_invalid_requests(client, texts):
     response = client.post("/score", json={"texts": texts}, headers=ALLOWED)
     assert response.status_code == 422
+
+
+def test_slop_is_off_unless_asked(client_with_signals, signals):
+    body = client_with_signals.post("/score", json={"texts": [f"{LONG} ai"]}, headers=ALLOWED).json()
+    assert body["results"][0]["signals"] is None
+    assert body["results"][0]["slop"] is None
+    assert signals.calls == []
+
+
+def test_slop_without_signal_models_uses_rules_only(client):
+    text = f"{LONG} ai"
+    body = client.post("/score", json={"texts": [text], "slop": True}, headers=ALLOWED).json()
+    result = body["results"][0]
+    assert result["signals"] is None
+    assert result["slop"] == {"verdict": "no_signs", "reasons": [], "counter_reasons": []}
+    assert client.get("/health", headers=ALLOWED).json()["signals"] == {}
+
+
+def test_slop_combines_signals_with_reasons(client_with_signals):
+    body = client_with_signals.post(
+        "/score", json={"texts": [f"{LONG} ai"], "slop": True}, headers=ALLOWED
+    ).json()
+    result = body["results"][0]
+    assert result["band"] == "likely_ai"
+    assert result["signals"]["clickbait"] == {"label": "likely", "p_clickbait": 0.8}
+    assert result["slop"]["verdict"] == "likely_slop"
+    assert result["slop"]["reasons"] == [
+        "quality model rates it low (0.70)",
+        "opening reads as clickbait (0.80)",
+    ]
+    health = client_with_signals.get("/health", headers=ALLOWED).json()
+    assert set(health["signals"]) == {"quality", "clickbait"}
+
+
+def test_short_text_skips_slop(client_with_signals, signals):
+    body = client_with_signals.post(
+        "/score", json={"texts": ["too short"], "slop": True}, headers=ALLOWED
+    ).json()
+    assert body["results"][0]["slop"] is None
+    assert signals.calls == []

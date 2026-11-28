@@ -9,6 +9,16 @@
   <body>
     <h1>Unslop</h1>
 
+    <label class="switch-row" for="slop-switch">
+      <span>
+        <strong>Check for slop</strong>
+        <span class="small muted block">Adds a slop label with reasons to each post</span>
+      </span>
+      <input id="slop-switch" type="checkbox" role="switch" checked />
+      <span class="switch" aria-hidden="true"></span>
+    </label>
+    <p id="slop-models" class="small muted" hidden></p>
+
     <section>
       <h2>Check your draft</h2>
       <label for="draft" class="small muted">
@@ -21,6 +31,7 @@
       </div>
       <div id="draft-result" hidden>
         <span id="draft-badge" class="unslop-badge"></span>
+        <span id="draft-slop" class="unslop-slop" hidden></span>
         <p id="draft-detail" class="small"></p>
       </div>
     </section>
@@ -52,6 +63,7 @@
 
     <p class="small muted">Badges are estimates, not proof of who wrote a post.</p>
 
+    <script src="../src/config.js"></script>
     <script src="../src/badge.js"></script>
     <script src="popup.js"></script>
   </body>

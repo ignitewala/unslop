@@ -155,3 +155,63 @@ td {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+.block {
+  display: block;
+}
+
+/* "Check for slop" switch: a styled checkbox, still keyboard accessible. */
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 8px;
+  cursor: pointer;
+}
+
+.switch-row input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.switch {
+  flex: none;
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: #b5b5b5;
+  transition: background 0.15s;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.switch-row input:checked + .switch {
+  background: #0a66c2;
+}
+
+.switch-row input:checked + .switch::after {
+  transform: translateX(14px);
+}
+
+.switch-row input:focus-visible + .switch {
+  outline: 2px solid #0a66c2;
+  outline-offset: 2px;
+}
+
+#draft-result .unslop-reasons {
+  color: var(--muted);
+}

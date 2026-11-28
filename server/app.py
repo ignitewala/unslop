@@ -16,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from server import config
 from server.bands import assign_band, count_words
 from server.detector import Detector, Score
+from server.slop import slop_verdict
 
 # uvicorn configures this logger, so messages show in the server output.
 log = logging.getLogger("uvicorn.error")
@@ -29,10 +30,18 @@ class DetectorLike(Protocol):
     def score(self, text: str) -> Score: ...
 
 
+class SignalsLike(Protocol):
+    def loaded(self) -> dict[str, str]: ...
+
+    def score(self, text: str) -> dict: ...
+
+
 class ScoreRequest(BaseModel):
     texts: list[Annotated[str, Field(max_length=config.MAX_CHARS)]] = Field(
         min_length=1, max_length=config.MAX_TEXTS
     )
+    # Set when the extension's "Check for slop" switch is on.
+    slop: bool = False
 
 
 class ScoreResult(BaseModel):
@@ -40,6 +49,12 @@ class ScoreResult(BaseModel):
     p_ai: float | None
     words: int
     tokens: int | None
+    # {"quality": {...}, "clickbait": {...}} for whichever signal models are
+    # loaded; None for too_short posts or when no signal models are present.
+    signals: dict | None = None
+    # {"verdict": "likely_slop" | "some_signs" | "no_signs", "reasons": [...]}
+    # when the request asked for slop and the post is long enough.
+    slop: dict | None = None
 
 
 class ScoreResponse(BaseModel):
@@ -52,6 +67,7 @@ class ScoreResponse(BaseModel):
 def create_app(
     load_detector: Callable[[], DetectorLike],
     allowed_extension_id: str = config.ALLOWED_EXTENSION_ID,
+    load_signals: Callable[[], SignalsLike | None] = lambda: None,
 ) -> FastAPI:
     allowed_origin = f"chrome-extension://{allowed_extension_id}"
 
@@ -64,6 +80,9 @@ def create_app(
             app.state.detector.revision,
             app.state.detector.device,
         )
+        app.state.signals = load_signals()
+        loaded = app.state.signals.loaded() if app.state.signals else {}
+        log.info("signals: %s", ", ".join(loaded.values()) or "none downloaded")
         yield
 
     app = FastAPI(title="Unslop", lifespan=lifespan)
@@ -94,11 +113,17 @@ def create_app(
                 "ai_at_or_above": config.AI_AT_OR_ABOVE,
             },
             "min_words": config.MIN_WORDS,
+            "signals": request.app.state.signals.loaded() if request.app.state.signals else {},
         }
+
+    def slop_fields(text: str, signals: SignalsLike | None) -> dict:
+        scored = (signals.score(text) or None) if signals else None
+        return {"signals": scored, "slop": slop_verdict(text, scored)}
 
     @app.post("/score", response_model=ScoreResponse)
     def score(body: ScoreRequest, request: Request):
         detector = request.app.state.detector
+        signals = request.app.state.signals
         start = time.perf_counter()
         results = []
         for text in body.texts:
@@ -115,7 +140,13 @@ def create_app(
                 config.MIN_WORDS,
             )
             results.append(
-                ScoreResult(band=band, p_ai=scored.p_ai, words=words, tokens=scored.tokens)
+                ScoreResult(
+                    band=band,
+                    p_ai=scored.p_ai,
+                    words=words,
+                    tokens=scored.tokens,
+                    **slop_fields(text, signals) if body.slop else {},
+                )
             )
         elapsed_ms = (time.perf_counter() - start) * 1000
         # Never log post text.
@@ -130,4 +161,11 @@ def create_app(
     return app
 
 
-app = create_app(lambda: Detector.load(config.MODEL_DIR, config.MODEL_ID))
+def _load_signals():
+    # Imported here so the tests, which use fakes, don't need these models.
+    from server.signals import Signals
+
+    return Signals.load()
+
+
+app = create_app(lambda: Detector.load(config.MODEL_DIR, config.MODEL_ID), load_signals=_load_signals)

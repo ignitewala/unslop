@@ -66,7 +66,7 @@ A badge that shows a confident percentage will therefore mislead people and can 
 
 ## Non-Goals
 
-*   **Judging style or quality.** Human-written engagement bait or "broetry" is not the target.
+*   **Judging style or quality in the AI badge.** The AI badge estimates authorship only. Quality is judged separately by the slop check (see "Slop check"), which reports reasons rather than claiming a fact.
 *   **Proof of authorship.** The UI never claims a post *is* AI-written. The top band reads "likely AI."
 *   **Any hosted or third-party scoring in v1.** That includes Jev, Hugging Face hosting, GPTZero and Pangram.
 *   **Running the model inside the browser** (ONNX, transformers.js). This stays possible later behind the same engine interface, but isn't built in v1.
@@ -82,7 +82,8 @@ A badge that shows a confident percentage will therefore mislead people and can 
 
 *   **Band cut-offs:** the starting values are probability below 0.30 for *likely human* and at or above 0.85 for *likely AI*, with everything between *unclear*. These are guesses until `scripts/evaluate.py` runs on enough labelled posts: at least 300 human-written, as the brief recommends.
 *   **Word minimum:** the default is 50 words. The brief's reviewers suggested anything from 40 to 80. To be settled with the evaluation data.
-*   **"See more" truncation:** LinkedIn cuts long posts off with a "…see more" link. Does the page already contain the full text in hidden form, or must the extension score only the visible part? Needs checking against the live page.
+*   ~~**"See more" truncation**~~ — answered 2026-11-28: on the server-driven feed the full text is in the page even when collapsed; the "…more" button sits inside `[data-testid="expandable-text-box"]` and is left out of the scored text.
+*   **Slop verdict thresholds and model value:** whether the quality and clickbait models add anything over the rules, and whether 2 reasons is the right cut for "Slop". To be settled with `slop`/`fine` labels (see "Measuring the slop check").
 *   **Server start-up:** in v1 the user starts the server by hand. Whether to add a macOS launch agent so it starts at login is deferred.
 
 ## Critical User Journeys (CUJs)
@@ -235,7 +236,7 @@ When opened, the popup does two things:
 
 The popup also has a **Check your draft** box. The user pastes text, and the popup sends it to the background service worker as an ordinary `score` message, then shows the same band label, AI probability and word count a feed post would get. It needs no new endpoint and no new permission, and the draft is not stored. A button inside LinkedIn's own post composer was left for later because the composer's markup has not been checked.
 
-The extension stores nothing in `chrome.storage`. Counts live in the content script for the life of the page.
+The extension stores one thing in `chrome.storage.local`: the on/off value of the **Check for slop** switch. Counts live in the content script for the life of the page.
 
 ### Packaging choices
 
@@ -244,6 +245,85 @@ The extension stores nothing in `chrome.storage`. Counts live in the content scr
     *   The background service worker is a plain script that loads `config.js` with `importScripts`.
 *   **Model files are not committed.** `scripts/download_model.py` downloads them to `models/ai-text-detector-modernbert/` from Hugging Face, pinned to one commit, and checks that `detector-config.json` is there. `models/` is listed in `.gitignore`.
 *   **Port 8765**, not 8000, to avoid clashing with other local development servers. It's set in `server/config.py` and `extension/src/config.js`.
+
+### Slop check (added after v1)
+
+Slop and AI authorship are separate questions: people write slop, and AI can help write a useful post. So slop gets its own label, built from **reasons a reader can check**, never a bare score.
+
+#### Behaviour
+
+*   **Switch:** **Check for slop** in the popup, on by default (`slopCheckDefault` in `extension/src/config.js`). The choice is saved in `chrome.storage.local`, the only use of the `storage` permission. Changing it makes the content script forget its results and re-score the posts on screen. A generation counter makes it ignore replies to requests sent before the change.
+*   **Request:** when the switch is on, `/score` requests carry `slop: true`. When it's off, the server runs only the AI detector, so the slop models cost nothing.
+*   **Response:** for each post at or above the word minimum, the server adds two fields:
+    *   `signals`: raw outputs from whichever slop models are downloaded.
+    *   `slop`: `{verdict, reasons}` from `server/slop.py`.
+*   **Verdict:** each reason counts once. Two or more reasons give **Slop** (`likely_slop`), one gives **Some slop signs**, none gives **No slop signs**.
+*   **Display:** a second badge next to the AI badge, with the reasons printed underneath as text. The same applies to **Check your draft**.
+
+#### Sources of reasons
+
+| Source | Reason it can add | Runs on | Status |
+| --- | --- | --- | --- |
+| Rules in `server/slop.py` | engagement bait ("Agree?", "Repost if…", "Drop a…"); 8+ paragraphs, 60%+ of them a single short line; 3+ emoji bullet points; 5+ hashtags | every post, under 1 ms | built |
+| `nvidia/quality-classifier-deberta` (DeBERTa-v3-base, 735 MB, Apache-2.0) | "quality model rates it low" | posts when downloaded | built, optional |
+| `ENTUM-AI/roberta-clickbait-classifier` (RoBERTa-base, 500 MB, Apache-2.0; first 128 tokens) | "opening reads as clickbait" | posts when downloaded | built, optional |
+| `MoritzLaurer/deberta-v3-base-zeroshot-v2.0` (NLI, 369 MB, MIT; 512 tokens) | one reason per matching label in `config.ZEROSHOT_LABELS`, plus counter-reasons | posts when downloaded | built, optional |
+
+#### Zero-shot labels
+
+Each label is a hypothesis checked on its own, using the template "This LinkedIn post is {hypothesis}." All hypotheses for a post run in one batch. A label matches at P(entailment) of 0.85 or more, a starting guess. "Slop" labels add a reason. A "counter" label cancels one reason and is shown as "but: …". Engagement bait is left to the rule, so it isn't counted twice.
+
+| Key | Hypothesis | Effect | Reason shown |
+| --- | --- | --- | --- |
+| `lessons_list` | a numbered list of lessons | slop | list of lessons |
+| `lesson_story` | a personal story told to deliver a motivational lesson | slop | story told to sell a lesson |
+| `humble_brag` | a humble brag about the author's achievement | slop | humble brag |
+| `sales_pitch` | a sales pitch or self-promotion | slop | sales pitch |
+| `solved_problem` | about a specific problem the author solved and how | counter | describes a specific problem and how it was solved |
+
+**How the wording was chosen:** each wording was tried on six hand-written posts (a first-hand billing story, a generic leadership listicle, a "rejected 47 times" story, a humble brag, a sales pitch and a technical post-mortem).
+
+*   **Dropped:** "generic advice with no specific details", "a list of obvious tips or platitudes", "vague and could have been written by anyone" and "saying something everyone already knows". All scored 0.00–0.05 on the obviously generic post: this model doesn't recognise vagueness.
+*   **Kept:** "a numbered list of lessons" scored 0.99 on both listicle-style posts and 0.00 on the brag, pitch and technical posts.
+*   **Counter label:** the first wording, "a specific first-hand account with concrete details", scored 0.98 on the generic post and 0.99 on the brag. That would have cancelled real reasons almost everywhere. "About a specific problem the author solved and how" scores 0.98 on the technical post and 0.17 or less on every slop sample. It misses the billing story (0.07), an accepted trade-off: wrongly cancelling a reason is worse than missing a counter-reason.
+*   **Not used:** "leadership advice" scored high on the listicles, but it describes a topic, not slop, and would flag good leadership posts too.
+
+**End-to-end result on those six posts:** billing story → no signs; generic listicle → Slop (clickbait opening and list of lessons); rejection story → Slop (6 reasons); humble brag → Slop; sales pitch → some signs; technical post-mortem → no signs, with "but: describes a specific problem…".
+
+**Cost:** all four models together take about 70 ms per post (warm, MPS), and the server uses 1.5 GB of memory.
+
+The two models load only if `python scripts/download_model.py --with-signals` has been run, and `/health` lists which ones are loaded. The quality model is built from `microsoft/deberta-v3-base`'s `config.json` only. Its card's loading code would also download the base model's weights, which the quality model's own file replaces anyway.
+
+**Measured cost** (Apple-silicon MPS, warm): about 36 ms per post with all three models, and 1.4 GB for the server process.
+
+**First observation** (3 hand-made samples only, so it proves nothing):
+
+*   The rules caught the obvious slop post, while the quality model said "medium" and the clickbait model said "unlikely".
+*   The quality model rated a generic AI-written leadership post **High** (0.65).
+
+Both models were trained on other kinds of text (web pages, headlines). The working assumption is that **they add little over the rules until measured.**
+
+#### Candidate local models (not built)
+
+Ranked by how likely each is to add a reason the rules can't. All run on the same local server and need no LLM.
+
+| Candidate | Size / licence | What it would add | Main risk |
+| --- | --- | --- | --- |
+| **`sentence-transformers/all-MiniLM-L6-v2`** (embeddings) | 90 MB, Apache-2.0 | "Seen before": a near-duplicate of a post already scored (copied or recycled templates), by cosine similarity against posts seen this session. | Templated posts that merely look alike will match. Keeping embeddings across sessions would mean storing something derived from post text, which the privacy rules currently forbid, so v1 would keep them in memory only. |
+| `HuggingFaceFW/fineweb-edu-classifier` | 438 MB, Apache-2.0 | "Teaches nothing": an educational-value score from 0 to 5. | Most LinkedIn posts, slop or not, will score low, so it probably can't tell them apart. |
+| `MoritzLaurer/deberta-v3-large-zeroshot-v2.0` | 870 MB, MIT | The same as the base zero-shot model, usually more accurate. | 2–3× slower. Only worth trying if the base model shows promise. |
+| `underscore2/modernbert_base_slop_classifier` | 598 MB, Apache-2.0 | — | Despite its name, its labels are mostly "LLM-written or not", and its card calls them low quality. It duplicates the AI detector. Not recommended. |
+
+**Rule for adding a model:** a model becomes a reason only if, on the labelled set, it improves on the rules alone. That means it either catches slop posts the rules miss, or raises the share of correct "Slop" verdicts, without pushing the false-slop rate on `fine` posts above about 10%. Models that don't pass are removed, not left as optional extras. Each new reason also needs a human-readable sentence, like the existing ones.
+
+#### Measuring the slop check
+
+`scripts/evaluate.py` gains an optional `slop` field per line (`"slop": "slop" | "fine"`), labelled separately from `label` (human/AI). For each reason source, and for the combined verdict, it reports:
+
+*   how often each reason fires on `slop` posts and on `fine` posts
+*   the false-slop rate on `fine` posts, with a 95% Wilson interval
+
+The same caution as for the AI badge applies: a few hundred `fine` posts are needed before the false-slop rate means much.
 
 ## Alternatives Considered
 
@@ -353,17 +433,18 @@ The candidates were HumanSignal, slopstop and Litmus.
 *   **Privacy:**
     *   Post text goes only from the LinkedIn tab, to the extension's service worker, to `127.0.0.1`.
     *   The server logs request counts and timings, never post text.
-    *   The extension stores nothing persistently.
+    *   The extension stores only the slop switch's on/off value (`chrome.storage.local`).
     *   Labelled evaluation data under `data/` is ignored by git, apart from the format example. It contains other people's posts, and committing them to a public repo would republish them.
 *   **Security:**
     *   The server binds to `127.0.0.1` only.
     *   It checks `Origin` and `Host` on every request.
     *   It limits request size: 16 texts, each at most 20,000 characters.
-    *   The manifest declares no `web_accessible_resources` and asks only for `host_permissions` on `http://127.0.0.1:8765/*`. It requests no other permissions.
+    *   The manifest declares no `web_accessible_resources`. It asks for `host_permissions` on `http://127.0.0.1:8765/*` and the `storage` permission (for the slop switch), and nothing else.
 *   **Performance:**
     *   Model load happens once, at server start.
     *   Scoring truncates at the model's own `max_length` from `detector-config.json` (8,192 tokens), the same as `ai-detector.py`. A LinkedIn post is at most 3,000 characters, roughly 700 tokens, so posts are not cut. One post is scored at a time, under a lock.
-    *   Expected time per post is tens of milliseconds on Apple-silicon MPS and a few hundred on CPU. This is to be measured, since `inference_ms` is returned in every response.
+    *   Measured on Apple-silicon MPS (warm): about 14 ms per post for the AI detector alone, about 36 ms with both slop models. CPU is several times slower. `inference_ms` is returned in every response.
+    *   Memory: about 1.4 GB for the server with all three models loaded.
     *   The extension scores only posts that stay on screen for 1 second, and each at most once per page load.
 *   **Rollout and rollback:**
     *   Users update with `git pull`, reload the extension at `chrome://extensions`, and restart the server.
@@ -376,6 +457,9 @@ The candidates were HumanSignal, slopstop and Litmus.
 *   [rasbt/ai-text-detector-modernbert](https://huggingface.co/rasbt/ai-text-detector-modernbert): the model card.
 *   [HumanSignal](https://github.com/z26zheng/HumanSignal): in-browser model extension that uses an offscreen document.
 *   [Transformers.js in a Chrome extension](https://huggingface.co/blog/transformersjs-chrome-extension): reference for a possible later in-browser engine.
+*   [nvidia/quality-classifier-deberta](https://huggingface.co/nvidia/quality-classifier-deberta) and [ENTUM-AI/roberta-clickbait-classifier](https://huggingface.co/ENTUM-AI/roberta-clickbait-classifier): the two built slop models.
+*   [MoritzLaurer/deberta-v3-base-zeroshot-v2.0](https://huggingface.co/MoritzLaurer/deberta-v3-base-zeroshot-v2.0), [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), [HuggingFaceFW/fineweb-edu-classifier](https://huggingface.co/HuggingFaceFW/fineweb-edu-classifier): candidate slop models.
+*   [arXiv 2509.19163](https://arxiv.org/abs/2509.19163), a study of how people judge slop: finds slop judgements are partly subjective but track coherence and relevance.
 
 ### Future Improvements
 
@@ -383,6 +467,8 @@ The candidates were HumanSignal, slopstop and Litmus.
 *   **"Disagree" button:** saves a label locally, with an export to JSON that grows the evaluation set.
 *   **Per-author AI rate** across several posts, as in Litmus. This makes a single wrong flag matter less.
 *   **Rules baseline in `scripts/evaluate.py`,** as a comparison ModernBERT has to beat.
+*   **Slop measurement in `scripts/evaluate.py`** (see "Measuring the slop check"), then measure the zero-shot labels and trial the embedding candidate against the rules.
+*   **Fine-tuned LinkedIn slop classifier:** ModernBERT-base fine-tuned on about 500–1,000 posts labelled `slop`/`fine`. This is only worth it if the off-the-shelf candidates fail the rule for adding a model.
 *   **A launch agent (macOS) or systemd user service (Linux)** that starts the server at login.
 *   **Unlisted Chrome Web Store listing,** for automatic updates. This uses the same private key, so the ID stays the same.
 
@@ -683,6 +769,78 @@ The candidates were HumanSignal, slopstop and Litmus.
 
 *   **Type / Scope**: Design document.
 *   **Proposed Changes**: the finalized copy of this draft, written in Step 6.
+
+### Files added after v1
+
+#### 27. `./extension/src/selectors.js` (Modify)
+
+*   **Type / Scope**: LinkedIn markup.
+*   **Proposed Changes**: support the server-driven feed, as described in "How a post gets a badge". Keep the classic `data-urn` selectors as a fallback.
+
+#### 28. `./tests/fixtures/linkedin-sdui-feed.html` (Create)
+
+*   **Type / Scope**: Saved page structure, with placeholder text only, plus in-page checks.
+*   **Proposed Changes**: covers posts with and without the activity URN, the "…more" button, a comment, a reshare and an ad with no menu. Opening the file in Chrome runs 8 checks on `selectors.js`.
+
+#### 29. `./extension/popup/*` (Modify)
+
+*   **Type / Scope**: Popup.
+*   **Proposed Changes**:
+    *   **Check your draft:** a box that scores pasted text through the same `score` message.
+    *   **Check for slop:** the switch, saved in `chrome.storage.local`, plus a line saying which slop models the server has loaded.
+
+#### 30. `./server/signals.py` (Create)
+
+*   **Type / Scope**: Optional slop models.
+*   **Proposed Changes**:
+    *   `QualityClassifier` and `ClickbaitClassifier`, each with its own lock and returning plain Python values.
+    *   `Signals.load()` loads whichever model folders exist.
+    *   `Signals.loaded()` reports them to `/health`.
+
+#### 31. `./server/slop.py` (Create)
+
+*   **Type / Scope**: Pure functions.
+*   **Proposed Changes**:
+    *   `rule_reasons(text)` runs the four rules.
+    *   `signal_reasons(signals)` turns model outputs into reasons.
+    *   `slop_verdict(text, signals)` returns `{verdict, reasons}`.
+
+#### 32. `./server/app.py`, `./server/config.py`, `./server/bands.py` (Modify)
+
+*   **Type / Scope**: Server.
+*   **Proposed Changes**:
+    *   `ScoreRequest.slop` flag; `ScoreResult.signals` and `ScoreResult.slop`; `/health` lists the loaded signal models.
+    *   Model IDs, pinned revisions and folders in `config.py`.
+    *   `quality_label` and `clickbait_label` in `bands.py`.
+
+#### 33. `./scripts/download_model.py` (Modify)
+
+*   **Type / Scope**: Downloads.
+*   **Proposed Changes**: a `--with-signals` flag downloads both slop models, pinned. It also downloads only `config.json` of `microsoft/deberta-v3-base`, saved as `base-config.json`.
+
+#### 34. `./extension/manifest.json`, `./extension/src/{background,content,badge}.js`, `./extension/src/badge.css` (Modify)
+
+*   **Type / Scope**: Extension.
+*   **Proposed Changes**:
+    *   the `storage` permission
+    *   the `slop` flag passed to the server
+    *   re-scoring when the switch changes
+    *   the slop badge with its reasons shown as text
+
+#### 35. `./tests/test_slop.py`, `./tests/test_app.py`, `./tests/test_bands.py`, `./tests/test_extension_id.py` (Create / Modify)
+
+*   **Type / Scope**: Tests.
+*   **Proposed Changes**:
+    *   each rule, and the verdict counts
+    *   no slop work unless the request asks for it
+    *   rules-only verdicts when no models are downloaded
+    *   no slop for short posts
+    *   the manifest asks only for `storage`
+
+#### 36. `./scripts/evaluate.py` (Modify, not yet built)
+
+*   **Type / Scope**: Measurement.
+*   **Proposed Changes**: an optional `slop` field per line, and per-reason and combined slop rates, as described in "Measuring the slop check". This is the gate for adding any candidate model.
 
 ### Implementation steps that are not files
 

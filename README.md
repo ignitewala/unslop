@@ -21,6 +21,33 @@ The estimate comes from [`rasbt/ai-text-detector-modernbert`](https://huggingfac
 
 Hover a badge to see the raw probability, the word and token counts, and the model version. The cut-offs are starting guesses. You can change them in [`server/config.py`](server/config.py).
 
+## Slop check (optional)
+
+**Check for slop** is on by default; turn it off in the Unslop popup if you only want the AI badge. With it on, each post gets a second label, **Slop**, **Some slop signs** or **No slop signs**, with the reasons printed underneath, for example:
+
+> **Slop** · engagement bait (“Agree?”) · 12 of 14 paragraphs are a single short line · 6 hashtags
+
+The reasons come from two sources:
+
+* **Rules you can check by eye:** engagement bait ("Agree?", "Repost if…", "Drop a…"), mostly one-line paragraphs, emoji bullet points, and 5 or more hashtags.
+* **Three optional models**, if you download them:
+  * [`MoritzLaurer/deberta-v3-base-zeroshot-v2.0`](https://huggingface.co/MoritzLaurer/deberta-v3-base-zeroshot-v2.0) checks each post against labels written for LinkedIn: **list of lessons**, **story told to sell a lesson**, **humble brag** and **sales pitch**. It also checks one label that counts *against* slop: **describes a specific problem and how it was solved**. A match on that label cancels one reason and is shown as "but: …". The labels are in `ZEROSHOT_LABELS` in [`server/config.py`](server/config.py), and you can rewrite them without retraining.
+  * [`nvidia/quality-classifier-deberta`](https://huggingface.co/nvidia/quality-classifier-deberta) rates text High, Medium or Low. A **Low** rating counts as a reason.
+  * [`ENTUM-AI/roberta-clickbait-classifier`](https://huggingface.co/ENTUM-AI/roberta-clickbait-classifier) reads the first 128 tokens. If it flags the opening as clickbait, that counts as a reason.
+
+```bash
+python scripts/download_model.py --with-signals
+```
+
+The models add about 1.6 GB of disk space and bring the server to about 1.5 GB of memory. The server loads each one only if it's downloaded. With everything on, a post takes about 70 ms to score on Apple silicon. Reasons minus "but" reasons: two or more give **Slop**, and one gives **Some slop signs**. The switch also applies to **Check your draft**.
+
+**Be careful with these labels.** Slop is a judgement, not a fact. None of the models was trained on LinkedIn posts. On six hand-written test posts:
+* The zero-shot labels picked out the humble brag, the sales pitch and the "lesson" posts. They also recognised the specific technical post as not slop.
+* The quality and clickbait models added little: the quality model rated a generic AI-written leadership post **High**.
+* Labels about vagueness ("generic advice", "platitudes") scored near zero even on obviously generic text, so they were dropped. "List of lessons" catches the common listicle form instead.
+
+Six posts prove nothing, so treat model reasons as hints until they've been measured on posts you've labelled. If you change a label's wording, check it on a few posts you've labelled first. Small wording changes can swing the scores a lot.
+
 ## How it works
 
 ```text
@@ -40,7 +67,7 @@ The full design is in [docs/designs/unslop.md](docs/designs/unslop.md).
 
 * Python 3.10 or newer
 * Google Chrome (or another Chromium browser that supports Manifest V3 extensions)
-* About 1.5 GB of disk space: about 300 MB for the model, the rest for PyTorch
+* About 1.5 GB of disk space: about 300 MB for the model, the rest for PyTorch (plus about 1.6 GB more for the optional slop models)
 * Optional: Apple silicon (uses the Metal GPU) or an NVIDIA GPU. A CPU also works, just more slowly.
 
 ## Local setup
@@ -200,5 +227,5 @@ If you fork this repository and want your own extension ID:
 ## Privacy and LinkedIn
 
 * **What leaves your computer:** nothing. The extension makes no requests anywhere except `127.0.0.1:8765`.
-* **What's stored:** nothing. The server doesn't log post text, and the extension stores nothing on disk.
+* **What's stored:** only the on/off setting of the **Check for slop** switch, in Chrome's extension storage. The server doesn't log post text.
 * **LinkedIn's terms:** LinkedIn's User Agreement forbids browser extensions that scrape or change the site. LinkedIn is reported to detect some extensions and restrict the accounts that use them. This extension exposes no files LinkedIn could probe for, but **you use it at your own risk**.

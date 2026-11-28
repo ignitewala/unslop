@@ -25,11 +25,11 @@ async function callServer(path, options) {
   }
 }
 
-async function score(items) {
+async function score(items, slop) {
   const reply = await callServer("/score", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ texts: items.map((item) => item.text) }),
+    body: JSON.stringify({ texts: items.map((item) => item.text), slop: Boolean(slop) }),
   });
   if (!reply.ok) return reply;
   // The server keeps request order; map results back to post IDs.
@@ -48,7 +48,7 @@ async function health() {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message) return;
   if (message.type === "score") {
-    score(message.items).then(sendResponse);
+    score(message.items, message.slop).then(sendResponse);
     return true; // keep the channel open for the async reply
   }
   if (message.type === "health") {

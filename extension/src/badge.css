@@ -69,3 +69,46 @@
   color: #ff9b9b;
   border-color: #b55;
 }
+
+/* Slop check: a second badge plus its reasons as plain text. */
+.unslop-slop {
+  display: inline;
+  margin-left: 6px;
+}
+.unslop-slop[hidden] {
+  display: none;
+}
+.unslop-slop-likely_slop {
+  color: #6a2b8c;
+  background: #f1e3f9;
+  border-color: #b98ad3;
+}
+.unslop-slop-some_signs {
+  color: #5a4a66;
+  background: #f4eff7;
+  border-color: #cdbad8;
+}
+.unslop-slop-no_signs {
+  color: #555;
+  border-color: #b5b5b5;
+}
+.unslop-reasons {
+  display: block;
+  margin-top: 3px;
+  font: 12px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #555;
+  white-space: normal;
+}
+.theme--dark .unslop-slop-likely_slop {
+  color: #e7c6f7;
+  background: #3b2147;
+  border-color: #7d4f96;
+}
+.theme--dark .unslop-slop-some_signs {
+  color: #d8cce0;
+  background: #332b38;
+  border-color: #6a5a75;
+}
+.theme--dark .unslop-reasons {
+  color: #b5b5b5;
+}

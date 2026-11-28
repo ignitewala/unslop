@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "description": "Estimates whether LinkedIn posts were written by AI, using a detector running on your own computer.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsSJAHleXfNCX81GqNvQo+qmqe9WVTgh0Cm/5cuvR/ACxBJIQjXAv7zypbCfEunq8MI3gQQ1bHhEuS12ksoY0cJs00BdDuEm4TToYP4duyDdEjMJD83TjuGxAPmARKUwqbx2HhjMBMBUjrFO8Gh68PZhIdAgffc0JG4nIBjNsVMQA7F5i0+lThAMjk34W4PKvxujSxUyiDtgwsHtjJ7fHKMLa8skac3GDFC5zTny4q761tUtgalpc/lFuGQNd0is3gPDgA2foE1xZVrk4ii1OuSkmQ4pn7tS9qX9EkSS/3FDQhTVlhJfzuYVDMmNrNjb7GVGM388mO2QPATGuuqn6iwIDAQAB",
+  "permissions": [
+    "storage"
+  ],
   "host_permissions": [
     "http://127.0.0.1:8765/*"
   ],
