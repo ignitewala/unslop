@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Unslop</title>
+    <link rel="stylesheet" href="../src/badge.css" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <h1>Unslop</h1>
+
+    <section>
+      <h2>Check your draft</h2>
+      <label for="draft" class="small muted">
+        Paste a post before you publish it. The text goes only to the local server.
+      </label>
+      <textarea id="draft" rows="7" maxlength="20000" placeholder="Paste your post here…"></textarea>
+      <div class="draft-actions">
+        <span id="draft-count" class="small muted">0 words</span>
+        <button id="draft-check" type="button" disabled>Check</button>
+      </div>
+      <div id="draft-result" hidden>
+        <span id="draft-badge" class="unslop-badge"></span>
+        <p id="draft-detail" class="small"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Server</h2>
+      <p id="server-status" class="muted">Checking…</p>
+      <p id="server-details" class="small"></p>
+      <pre id="start-command" hidden>uvicorn server.app:app --host 127.0.0.1 --port 8765</pre>
+    </section>
+
+    <section>
+      <h2>This page</h2>
+      <p id="page-status" class="muted">Checking…</p>
+      <table id="page-stats" hidden>
+        <tr><th>Posts found</th><td id="stat-found"></td></tr>
+        <tr><th>Scored</th><td id="stat-scored"></td></tr>
+        <tr><th>Waiting</th><td id="stat-pending"></td></tr>
+        <tr><th>Too short</th><td id="stat-too_short"></td></tr>
+        <tr><th>Not English</th><td id="stat-not_english"></td></tr>
+        <tr><th>Offline</th><td id="stat-offline"></td></tr>
+        <tr><th>Errors</th><td id="stat-error"></td></tr>
+      </table>
+      <p id="selector-warning" class="warning" hidden>
+        0 posts found on this page — selectors may be out of date. See
+        extension/src/selectors.js.
+      </p>
+    </section>
+
+    <p class="small muted">Badges are estimates, not proof of who wrote a post.</p>
+
+    <script src="../src/badge.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

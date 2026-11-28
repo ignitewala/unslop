@@ -1,0 +1,16 @@
+# Downloaded model weights (~300 MB)
+models/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Never commit the extension's private key
+*.pem
+
+# Labelled posts contain other people's text; only the format example is committed
+data/*.jsonl
+!data/example_labelled.jsonl
+
+.DS_Store

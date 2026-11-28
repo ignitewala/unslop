@@ -1,0 +1,96 @@
+<!doctype html>
+<!--
+  Shape of LinkedIn's server-driven feed (/feed/foryou/), recorded 2026-11-28
+  from a DevTools structure dump. Placeholder names and text only. Generated
+  class names are omitted because extension/src/selectors.js does not use them.
+  Open in Chrome to run the selector checks; results are shown on the page.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Unslop selector check</title>
+    <style>
+      body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
+      #results li.pass { color: #1d6b34; }
+      #results li.fail { color: #a32020; font-weight: 600; }
+      main { border: 1px dashed #aaa; padding: 8px; margin-top: 16px; }
+    </style>
+  </head>
+  <body>
+    <h1>Unslop selector check</h1>
+    <ul id="results"></ul>
+
+    <main>
+      <div componentkey="feedlist">
+        <!-- Post 1: "X reacted" header with activity URN, long text, "…more", hashtag, comment below -->
+        <div componentkey="post1Key">
+          <div componentkey="hdr1">
+            <p componentkey="hdrp1"><span><a aria-label="View Person R's profile" href="#"><strong><span data-sdui-anchor-id="feed-header-urn:li:activity:7000000000000000001-0">Person R</span></strong></a> likes this</span></p>
+            <button type="button" aria-label="Open control menu for post by Person A"></button>
+            <button type="button" aria-label="Hide post by Person A"></button>
+          </div>
+          <hr role="presentation" />
+          <p componentkey="text1"><span tabindex="-1" data-testid="expandable-text-box">First paragraph of the placeholder post.<br><br>Second paragraph with more words.<br><a aria-label="View hashtag: #testing" href="#">#testing</a><button type="button" aria-hidden="true" data-testid="expandable-text-button">…more</button></span></p>
+          <button type="button" aria-label="Comment">1</button>
+          <div componentkey="urn:li:comment:(activity:7000000000000000001,1)">
+            <p><span data-testid="expandable-text-box">A comment that must not be scored.</span></p>
+          </div>
+        </div>
+
+        <!-- Post 2: no header, so no URN; short text -->
+        <div componentkey="post2Key">
+          <div componentkey="hdr2">
+            <button type="button" aria-label="Open control menu for post by Person B"></button>
+          </div>
+          <p componentkey="text2"><span tabindex="-1" data-testid="expandable-text-box">Short placeholder post.</span></p>
+        </div>
+
+        <!-- Post 3: reshare. The resharer's text comes first, the original is nested. -->
+        <div componentkey="post3Key">
+          <div componentkey="hdr3">
+            <button type="button" aria-label="Open control menu for post by Person C"></button>
+          </div>
+          <p componentkey="text3"><span data-testid="expandable-text-box">Resharer comment text.</span></p>
+          <div componentkey="nested">
+            <p><span data-testid="expandable-text-box">Original reshared post text.</span></p>
+          </div>
+        </div>
+
+        <!-- Ad: text but no control menu. Must not merge the feed into one "post". -->
+        <div componentkey="adKey">
+          <p><span data-testid="expandable-text-box">Promoted placeholder text.</span></p>
+        </div>
+      </div>
+    </main>
+
+    <script src="../../extension/src/selectors.js"></script>
+    <script>
+      const results = document.getElementById("results");
+      const check = (name, ok, detail = "") => {
+        const li = document.createElement("li");
+        li.className = ok ? "pass" : "fail";
+        li.textContent = `${ok ? "PASS" : "FAIL"} ${name}${detail ? " — " + detail : ""}`;
+        results.appendChild(li);
+      };
+
+      const posts = findPosts(document);
+      const keys = posts.map((p) => p.getAttribute("componentkey"));
+      check("finds the three posts, not the ad or the feed list", JSON.stringify(keys) === JSON.stringify(["post1Key", "post2Key", "post3Key"]), JSON.stringify(keys));
+
+      const [p1, p2, p3] = posts;
+      check("post with header uses the activity URN", getPostId(p1) === "urn:li:activity:7000000000000000001", getPostId(p1));
+      check("post without header uses a text hash", /^text:[0-9a-f]+:\d+$/.test(getPostId(p2)), getPostId(p2));
+      check("text hash is stable", getPostId(p2) === getPostId(p2));
+
+      const t1 = getPostText(p1);
+      check("drops the …more button text", !t1.includes("…more"), JSON.stringify(t1));
+      check("keeps line breaks", t1.includes("post.\n") && t1.includes("#testing"), JSON.stringify(t1));
+      check("ignores the comment", !t1.includes("comment that must not"));
+      check("reshare scores the resharer's text", getPostText(p3) === "Resharer comment text.", JSON.stringify(getPostText(p3)));
+      check("badge anchor is the text paragraph", getBadgeAnchor(p1).getAttribute("componentkey") === "text1");
+      check("feed page detection", isFeedPage({ pathname: "/feed/foryou/" }) && !isFeedPage({ pathname: "/in/someone/" }));
+
+      document.title = results.querySelector(".fail") ? "FAIL" : "PASS";
+    </script>
+  </body>
+</html>

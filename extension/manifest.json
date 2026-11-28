@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Unslop",
+  "version": "0.1.0",
+  "description": "Estimates whether LinkedIn posts were written by AI, using a detector running on your own computer.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsSJAHleXfNCX81GqNvQo+qmqe9WVTgh0Cm/5cuvR/ACxBJIQjXAv7zypbCfEunq8MI3gQQ1bHhEuS12ksoY0cJs00BdDuEm4TToYP4duyDdEjMJD83TjuGxAPmARKUwqbx2HhjMBMBUjrFO8Gh68PZhIdAgffc0JG4nIBjNsVMQA7F5i0+lThAMjk34W4PKvxujSxUyiDtgwsHtjJ7fHKMLa8skac3GDFC5zTny4q761tUtgalpc/lFuGQNd0is3gPDgA2foE1xZVrk4ii1OuSkmQ4pn7tS9qX9EkSS/3FDQhTVlhJfzuYVDMmNrNjb7GVGM388mO2QPATGuuqn6iwIDAQAB",
+  "host_permissions": [
+    "http://127.0.0.1:8765/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.linkedin.com/*"
+      ],
+      "js": [
+        "src/config.js",
+        "src/selectors.js",
+        "src/badge.js",
+        "src/content.js"
+      ],
+      "css": [
+        "src/badge.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Unslop"
+  }
+}

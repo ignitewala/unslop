@@ -1,0 +1,157 @@
+:root {
+  --text: #1f1f1f;
+  --muted: #666;
+  --ok: #1d6b34;
+  --warn: #a32020;
+  --rule: #e2e2e2;
+  --code-bg: #f3f3f3;
+  --bg: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e8e8e8;
+    --muted: #a0a0a0;
+    --ok: #7fd396;
+    --warn: #ff9b9b;
+    --rule: #3a3a3a;
+    --code-bg: #2a2a2a;
+    --bg: #1e1e1e;
+  }
+}
+
+body {
+  width: 340px;
+  margin: 0;
+  padding: 12px 14px;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+h2 {
+  margin: 12px 0 4px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+section {
+  border-top: 1px solid var(--rule);
+}
+
+p {
+  margin: 4px 0;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 11px;
+}
+
+.ok {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.warning {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+pre {
+  margin: 4px 0;
+  padding: 6px 8px;
+  background: var(--code-bg);
+  border-radius: 4px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: all;
+}
+
+label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  font: inherit;
+  color: var(--text);
+  background: var(--code-bg);
+  resize: vertical;
+}
+
+.draft-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0;
+}
+
+button {
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 999px;
+  font: 600 12px/1.6 inherit;
+  font-family: inherit;
+  color: #fff;
+  background: #0a66c2;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#draft-result {
+  margin-bottom: 8px;
+}
+
+#draft-result .unslop-badge {
+  font-size: 12px;
+}
+
+/* badge.css follows LinkedIn's theme class; the popup follows the OS theme. */
+@media (prefers-color-scheme: dark) {
+  #draft-result .unslop-badge {
+    color: #c9c9c9;
+    border-color: #777;
+  }
+  #draft-result .unslop-likely_human { color: #bfe8c9; background: #1f3d27; border-color: #3f7a4f; }
+  #draft-result .unslop-unclear { color: #ddd; background: #3a3a3a; border-color: #666; }
+  #draft-result .unslop-likely_ai { color: #f6dca0; background: #4a3711; border-color: #9c7523; }
+  #draft-result .unslop-offline,
+  #draft-result .unslop-error { color: #ff9b9b; border-color: #b55; }
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  text-align: left;
+  font-weight: normal;
+  color: var(--muted);
+}
+
+td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
