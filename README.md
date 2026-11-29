@@ -1,12 +1,22 @@
 # unslop
 
-A Chrome extension that estimates whether a LinkedIn post was written by AI, and puts a small badge on it.
+A Chrome extension that puts two labels on LinkedIn posts:
 
-The estimate comes from [`rasbt/ai-text-detector-modernbert`](https://huggingface.co/rasbt/ai-text-detector-modernbert), a ModernBERT classifier. It runs in a small server **on your own computer**. Post text goes from the LinkedIn tab to `127.0.0.1` and nowhere else.
+* **Was it written by AI?** An estimate from [`rasbt/ai-text-detector-modernbert`](https://huggingface.co/rasbt/ai-text-detector-modernbert), a ModernBERT classifier. AI-written isn't a problem in itself; the label is there so you know.
+* **Is it slop?** A separate check that always shows its reasons, such as "humble brag", "story told to sell a lesson" or "engagement bait (“Agree?”)". People write slop too, so this is judged on its own.
 
-> **A badge is an estimate, not proof.** AI-text detectors are least reliable on short posts and on posts a person has edited. The model's reported 99.7% accuracy was measured on its own test data, not on LinkedIn. See [Measuring accuracy](#measuring-accuracy).
+Everything runs in a small server **on your own computer**. Post text goes from the LinkedIn tab to `127.0.0.1` and nowhere else.
 
-## Badges
+> **Labels are estimates, not proof.** AI-text detectors are least reliable on short posts and on posts a person has edited. The model's reported 99.7% accuracy was measured on its own test data, not on LinkedIn. In our own small test, it called four of six AI-written posts "likely human". See [Measuring accuracy](#measuring-accuracy).
+
+## What you see on a post
+
+```text
+[Likely AI] [Slop]
+list of lessons (0.99) · opening reads as clickbait (0.65) · engagement bait (“Agree?”)
+```
+
+### AI badge
 
 | Badge | Meaning |
 | --- | --- |
@@ -14,61 +24,87 @@ The estimate comes from [`rasbt/ai-text-detector-modernbert`](https://huggingfac
 | **Unclear** | between 0.30 and 0.85; expect this one often |
 | **Likely AI** | AI probability 0.85 or higher |
 | **Too short** | under 50 words: too little text to judge |
-| **Not English** | the detector was trained on English only |
+| **Not English** | the models were trained on English only |
 | **Checking…** | waiting for the server |
 | **Unslop offline** | the local server isn't running |
 | **Unslop error** | the server returned an error |
 
-Hover a badge to see the raw probability, the word and token counts, and the model version. The cut-offs are starting guesses. You can change them in [`server/config.py`](server/config.py).
+Hover a badge to see the raw probability, the word and token counts, and the model version. The cut-offs are starting guesses; they're in [`server/config.py`](server/config.py).
 
-## Slop check (optional)
+### Slop label
 
-**Check for slop** is on by default; turn it off in the Unslop popup if you only want the AI badge. With it on, each post gets a second label, **Slop**, **Some slop signs** or **No slop signs**, with the reasons printed underneath, for example:
+**Check for slop** is on by default. You can turn it off in the Unslop popup if you only want the AI badge. The label is **Slop**, **Some slop signs** or **No slop signs**, with the reasons printed underneath. Reasons come from:
 
-> **Slop** · engagement bait (“Agree?”) · 12 of 14 paragraphs are a single short line · 6 hashtags
+* **Rules you can check by eye:** engagement bait ("Agree?", "Repost if…", "Drop a…"), mostly one-line paragraphs, 3+ emoji bullet points, and 5+ hashtags.
+* **A zero-shot model,** [`MoritzLaurer/deberta-v3-base-zeroshot-v2.0`](https://huggingface.co/MoritzLaurer/deberta-v3-base-zeroshot-v2.0), which checks each post against labels written for LinkedIn:
 
-The reasons come from two sources:
+  | Label | Counts as |
+  | --- | --- |
+  | list of lessons | slop |
+  | story told to sell a lesson | slop |
+  | humble brag | slop |
+  | sales pitch | slop |
+  | describes a specific problem and how it was solved | **against** slop: cancels one reason, shown as "but: …" |
 
-* **Rules you can check by eye:** engagement bait ("Agree?", "Repost if…", "Drop a…"), mostly one-line paragraphs, emoji bullet points, and 5 or more hashtags.
-* **Three optional models**, if you download them:
-  * [`MoritzLaurer/deberta-v3-base-zeroshot-v2.0`](https://huggingface.co/MoritzLaurer/deberta-v3-base-zeroshot-v2.0) checks each post against labels written for LinkedIn: **list of lessons**, **story told to sell a lesson**, **humble brag** and **sales pitch**. It also checks one label that counts *against* slop: **describes a specific problem and how it was solved**. A match on that label cancels one reason and is shown as "but: …". The labels are in `ZEROSHOT_LABELS` in [`server/config.py`](server/config.py), and you can rewrite them without retraining.
-  * [`nvidia/quality-classifier-deberta`](https://huggingface.co/nvidia/quality-classifier-deberta) rates text High, Medium or Low. A **Low** rating counts as a reason.
-  * [`ENTUM-AI/roberta-clickbait-classifier`](https://huggingface.co/ENTUM-AI/roberta-clickbait-classifier) reads the first 128 tokens. If it flags the opening as clickbait, that counts as a reason.
+  The labels are `ZEROSHOT_LABELS` in [`server/config.py`](server/config.py). You can reword them without retraining, but check the new wording on a few posts you've labelled first, because small changes can swing the scores a lot.
+* **Two more models:** [`nvidia/quality-classifier-deberta`](https://huggingface.co/nvidia/quality-classifier-deberta) adds a reason when it rates the text **Low**. [`ENTUM-AI/roberta-clickbait-classifier`](https://huggingface.co/ENTUM-AI/roberta-clickbait-classifier) adds one when it flags the post's opening lines as clickbait.
 
-```bash
-python scripts/download_model.py --with-signals
-```
+Each model works only if it's downloaded (see [Local setup](#local-setup)). Without them, the slop label uses the rules alone, and the popup says so.
 
-The models add about 1.6 GB of disk space and bring the server to about 1.5 GB of memory. The server loads each one only if it's downloaded. With everything on, a post takes about 70 ms to score on Apple silicon. Reasons minus "but" reasons: two or more give **Slop**, and one gives **Some slop signs**. The switch also applies to **Check your draft**.
+**Verdict:** count the reasons, then subtract the "but" reasons. Two or more gives **Slop**, and one gives **Some slop signs**.
 
-**Be careful with these labels.** Slop is a judgement, not a fact. None of the models was trained on LinkedIn posts. On six hand-written test posts:
-* The zero-shot labels picked out the humble brag, the sales pitch and the "lesson" posts. They also recognised the specific technical post as not slop.
+**Be careful with this label.** Slop is a judgement, not a fact, and none of these models was trained on LinkedIn posts. On six hand-written test posts:
+* The zero-shot labels picked out the humble brag, the sales pitch and the "lesson" posts, and recognised a specific technical post as not slop.
 * The quality and clickbait models added little: the quality model rated a generic AI-written leadership post **High**.
-* Labels about vagueness ("generic advice", "platitudes") scored near zero even on obviously generic text, so they were dropped. "List of lessons" catches the common listicle form instead.
+* Labels about vagueness ("generic advice", "platitudes") scored near zero even on obviously generic text, so they were dropped.
 
-Six posts prove nothing, so treat model reasons as hints until they've been measured on posts you've labelled. If you change a label's wording, check it on a few posts you've labelled first. Small wording changes can swing the scores a lot.
+Six posts prove nothing, so treat model reasons as hints. The full wording tests are in the [design](specs/designs/unslop.md).
+
+## The popup
+
+Click the Unslop icon in the toolbar. The popup has four parts:
+
+* **Check for slop:** the on/off switch. Changing it re-scores the posts on screen.
+* **Check your draft:** paste a post before you publish it to see the labels it would get (see [Checking your own draft](#checking-your-own-draft-before-you-post)).
+* **Server:** whether the local server is connected, which models it loaded, and the start command if it isn't running.
+* **This page:** how many posts were found, scored or skipped on the current LinkedIn page, and a warning if none were found.
 
 ## How it works
 
 ```text
-LinkedIn tab                     Extension service worker          Your computer
-content script  ── post text ──► background.js  ── HTTP ──►  FastAPI on 127.0.0.1:8765
-(finds posts, draws badges) ◄──  (only part that calls     ◄──  ModernBERT detector
-                                  the server)                    (models/ folder)
+LinkedIn tab                      Extension service worker          Your computer
+content script ── post text ───►  background.js  ──── HTTP ────►   FastAPI on 127.0.0.1:8765
+(finds posts,                     (the only part that                ├─ AI detector (ModernBERT)
+ draws labels)  ◄── labels ─────   calls the server)  ◄────────     ├─ rules (server/slop.py)
+                                                                     └─ optional slop models
 ```
 
-* **Which posts get scored:** only posts that stay on screen for about 1 second, and each one only once per page load.
-* **Who can call the server:** the server listens only on `127.0.0.1`. It accepts requests only from this extension, by checking the `Origin` header against the extension's fixed ID.
-* **Where the logic lives:** banding happens on the server, so `scripts/evaluate.py` measures exactly what the badges show.
+* **Which posts get scored:** only posts that stay on screen for about 1 second. Each is scored once per page load, and long posts are scored in full, not just the part above "…more".
+* **Which models run:** the server runs the slop models only when the switch is on. AI badge alone: about 15 ms per post on Apple silicon. With all four models: about 70 ms.
+* **Who can call the server:** it listens only on `127.0.0.1` and accepts requests only from this extension, by checking the `Origin` header against the extension's fixed ID.
+* **Where the logic lives:** cut-offs, rules and verdicts all live on the server, so `scripts/evaluate.py` measures exactly what the labels show.
 
 The full design is in [specs/designs/unslop.md](specs/designs/unslop.md).
+
+### Project layout
+
+| Path | What's there |
+| --- | --- |
+| `server/` | FastAPI app (`app.py`), AI detector (`detector.py`), slop models (`signals.py`), rules and verdict (`slop.py`), every setting (`config.py`) |
+| `extension/` | Chrome extension (Manifest V3): `src/selectors.js` is the only file that knows LinkedIn's page layout |
+| `scripts/` | `download_model.py`, `evaluate.py`, `extension_id.py` |
+| `ai-detector.py` | Command-line AI detector, with the same scores as the server |
+| `tests/` | pytest suite, and `fixtures/linkedin-sdui-feed.html` for checking the selectors |
+| `specs/` | The design document |
+| `data/` | Your labelled posts (git ignores them; only the format example is committed) |
 
 ## Requirements
 
 * Python 3.10 or newer
 * Google Chrome (or another Chromium browser that supports Manifest V3 extensions)
-* About 1.5 GB of disk space: about 300 MB for the model, the rest for PyTorch (plus about 1.6 GB more for the optional slop models)
-* Optional: Apple silicon (uses the Metal GPU) or an NVIDIA GPU. A CPU also works, just more slowly.
+* Disk space: about 1.5 GB for PyTorch and the AI detector, plus about 1.6 GB for the slop models
+* Memory: about 1.5 GB for the server with every model loaded
+* Optional: Apple silicon (uses the Metal GPU) or an NVIDIA GPU. A CPU works too, just more slowly.
 
 ## Local setup
 
@@ -90,13 +126,21 @@ pip install -r requirements.txt
 
 On Windows, activate with `.venv\Scripts\activate` instead.
 
-**2. Download the model (about 300 MB)**
+**2. Download the models**
+
+Everything, including the slop models (about 1.9 GB):
+
+```bash
+python scripts/download_model.py --with-signals
+```
+
+Or the AI detector only (about 300 MB). The slop label then uses rules alone:
 
 ```bash
 python scripts/download_model.py
 ```
 
-The model is pinned to one Hugging Face commit and saved to `models/ai-text-detector-modernbert/`, which git ignores.
+Every model is pinned to one Hugging Face commit and saved under `models/`, which git ignores.
 
 **3. Start the server**
 
@@ -104,7 +148,14 @@ The model is pinned to one Hugging Face commit and saved to `models/ai-text-dete
 uvicorn server.app:app --host 127.0.0.1 --port 8765
 ```
 
-Leave this terminal open. You should see a line like `loaded rasbt/ai-text-detector-modernbert@a6efd4b… on mps`.
+Leave this terminal open. You should see:
+
+```text
+loaded rasbt/ai-text-detector-modernbert@a6efd4b… on mps
+signals: nvidia/quality-classifier-deberta@…, ENTUM-AI/roberta-clickbait-classifier@…, MoritzLaurer/deberta-v3-base-zeroshot-v2.0@…
+```
+
+`signals: none downloaded` means the slop label will use rules only.
 
 **4. Check it's working**
 
@@ -112,13 +163,13 @@ Leave this terminal open. You should see a line like `loaded rasbt/ai-text-detec
 curl http://127.0.0.1:8765/health
 ```
 
-You should get `{"status":"ok", ...}`. To score some text yourself:
+You should get `{"status":"ok", ...}` and a list of the loaded `signals`. To score some text yourself, with the slop check:
 
 ```bash
-curl -s -X POST http://127.0.0.1:8765/score -H 'Content-Type: application/json' -d '{"texts":["Paste a post of at least 50 words here..."]}'
+curl -s -X POST http://127.0.0.1:8765/score -H 'Content-Type: application/json' -d '{"texts":["Paste a post of at least 50 words here..."], "slop": true}'
 ```
 
-The command-line tool gives the same scores:
+The command-line tool gives the same AI scores:
 
 ```bash
 python ai-detector.py --text "Paste a post here"
@@ -131,9 +182,9 @@ python ai-detector.py --text "Paste a post here"
 3. Click **Load unpacked** and choose the `extension/` folder in this repository.
 4. Check that the ID shown under **Unslop** is `ciidmjihkjmbphnihohomidofplelmcp`. Every install has the same ID because it comes from the `key` in `extension/manifest.json`, and the server allows only that ID.
 5. Click the puzzle-piece icon in the toolbar and pin **Unslop**.
-6. Open [linkedin.com/feed](https://www.linkedin.com/feed/) and scroll. Posts you stop on get a badge after about a second.
+6. Open [linkedin.com/feed](https://www.linkedin.com/feed/) and scroll. Posts you stop on get "Checking…" and then their labels after about a second.
 
-Click the Unslop icon to see whether the server is connected and how many posts were found, scored or skipped on the current page.
+The extension asks for two permissions: access to `127.0.0.1:8765`, to reach your server, and `storage`, to remember the slop switch.
 
 ## Checking your own draft before you post
 
@@ -141,11 +192,13 @@ Click the Unslop icon to see whether the server is connected and how many posts 
 2. Paste your draft into **Check your draft**.
 3. Click **Check**, or press Cmd+Enter (Ctrl+Enter on Windows/Linux).
 
-You get the badge the post would show in the feed, plus the AI probability and the word count. The draft goes only to the local server and isn't saved, so it's gone when the popup closes. Drafts under 50 words come back **Too short**. Like every badge, it's an estimate: a low score doesn't prove a reader will see the post as human-written, and a high one doesn't prove it reads as AI.
+You get the labels the post would show in the feed: the AI badge with its probability and word count, plus the slop label and its reasons if the switch is on. The draft goes only to the local server and isn't saved, so it's gone when the popup closes. Drafts under 50 words come back **Too short**.
+
+A clean result doesn't prove a post is human-written. Text drafted with AI and then edited often scores "likely human".
 
 ## Measuring accuracy
 
-The detector has never been tested on LinkedIn posts, so measure it yourself before trusting the badges.
+Neither label has been tested on real LinkedIn posts, so measure them before trusting them.
 
 1. Collect posts into a file such as `data/labelled.jsonl`, one JSON object per line:
 
@@ -173,16 +226,21 @@ The detector has never been tested on LinkedIn posts, so measure it yourself bef
 
 3. You need **at least 300 human-written posts** for the false-positive rate to mean much. With 25, a single mistake gives a range of roughly 1% to 20%. Try other cut-offs with `--human-below`, `--ai-at-or-above` and `--min-words`. Then put the ones you choose in `server/config.py` and restart the server.
 
+`evaluate.py` doesn't measure the slop label yet. The plan, an extra `"slop": "slop" | "fine"` field per post, is in the [design](specs/designs/unslop.md).
+
 ## Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
-| Badges say **Unslop offline** | The server isn't running, or it's on a different port. Start it as in step 3. Posts retry the next time they scroll into view. |
-| Badges say **Unslop error** | Look at the server terminal. A `403` means the extension ID doesn't match (see [For forks](#for-forks)). |
-| Popup says **0 posts found** on the feed | LinkedIn has probably changed its page. Update the selectors in [`extension/src/selectors.js`](extension/src/selectors.js), the only file that knows LinkedIn's markup. |
+| Labels say **Unslop offline** | The server isn't running, or it's on a different port. Start it as in step 3. Posts retry the next time they scroll into view. |
+| Labels say **Unslop error** | Look at the server terminal. A `403` means the extension ID doesn't match (see [For forks](#for-forks)). |
+| AI badge appears but no slop label | Make sure **Check for slop** is on in the popup. If it is, the server may be running older code: stop it and start it again. |
+| Popup says "Using rules only" | The slop models aren't downloaded. Run `python scripts/download_model.py --with-signals` and restart the server. |
+| Popup says **0 posts found** on the feed | LinkedIn has probably changed its page. Update [`extension/src/selectors.js`](extension/src/selectors.js), the only file that knows LinkedIn's layout. Its header lists what it currently looks for. Check your changes by opening [`tests/fixtures/linkedin-sdui-feed.html`](tests/fixtures/linkedin-sdui-feed.html) in Chrome. |
+| `chrome-extension://invalid/` errors in the LinkedIn console | Those come from LinkedIn's own scripts probing for extensions, not from Unslop. You can ignore them. |
 | Server fails with `detector-config.json not found` | Run `python scripts/download_model.py`. |
-| Server is slow | Check the device in `/health`. `cpu` is slower than `mps` (Apple silicon) or `cuda`. |
-| Badges don't appear after you changed the code | Click the reload icon on the Unslop card in `chrome://extensions`, then reload the LinkedIn tab. |
+| Server is slow | Check the device in `/health`. `cpu` is slower than `mps` (Apple silicon) or `cuda`. Turning off the slop switch skips the slop models. |
+| Labels don't appear after you changed the code | Click the reload icon on the Unslop card in `chrome://extensions`, then reload the LinkedIn tab. |
 
 ## Running the tests
 
@@ -190,7 +248,7 @@ The detector has never been tested on LinkedIn posts, so measure it yourself bef
 pytest
 ```
 
-The tests use a fake detector, so they don't need the model downloaded.
+The tests use fake models, so they don't need anything downloaded.
 
 ## Updating
 
@@ -198,7 +256,11 @@ The tests use a fake detector, so they don't need the model downloaded.
 git pull
 ```
 
-Then reload the extension in `chrome://extensions`, restart the server, and reload any LinkedIn tabs. Unpacked extensions don't update by themselves.
+```bash
+python scripts/download_model.py --with-signals
+```
+
+The download skips files you already have and fetches any new or re-pinned models. Then restart the server, reload the extension in `chrome://extensions`, and reload any LinkedIn tabs. Unpacked extensions don't update by themselves.
 
 ## For forks
 
@@ -226,6 +288,6 @@ If you fork this repository and want your own extension ID:
 
 ## Privacy and LinkedIn
 
-* **What leaves your computer:** nothing. The extension makes no requests anywhere except `127.0.0.1:8765`.
-* **What's stored:** only the on/off setting of the **Check for slop** switch, in Chrome's extension storage. The server doesn't log post text.
+* **What leaves your computer:** nothing. The extension makes no requests anywhere except `127.0.0.1:8765`, and every model runs locally.
+* **What's stored:** only the on/off setting of the **Check for slop** switch, in Chrome's extension storage. The server doesn't log post text, and drafts you check aren't saved.
 * **LinkedIn's terms:** LinkedIn's User Agreement forbids browser extensions that scrape or change the site. LinkedIn is reported to detect some extensions and restrict the accounts that use them. This extension exposes no files LinkedIn could probe for, but **you use it at your own risk**.
