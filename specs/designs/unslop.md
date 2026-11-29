@@ -264,7 +264,7 @@ Slop and AI authorship are separate questions: people write slop, and AI can hel
 
 | Source | Reason it can add | Runs on | Status |
 | --- | --- | --- | --- |
-| Rules in `server/slop.py` | engagement bait ("Agree?", "Repost if…", "Drop a…"); 8+ paragraphs, 60%+ of them a single short line; 3+ emoji bullet points; 12+ hashtags | every post, under 1 ms | built |
+| Rules in `server/slop.py` | engagement bait ("Agree?", "Repost if…", "Drop a…"); 8+ paragraphs, 60%+ of them a single short line; 3+ emoji bullet points; 8+ hashtags | every post, under 1 ms | built |
 | `nvidia/quality-classifier-deberta` (DeBERTa-v3-base, 735 MB, Apache-2.0) | "quality model rates it low" | posts when downloaded | built, optional |
 | `ENTUM-AI/roberta-clickbait-classifier` (RoBERTa-base, 500 MB, Apache-2.0; first 128 tokens) | "opening reads as clickbait" | posts when downloaded | built, optional |
 | `MoritzLaurer/deberta-v3-base-zeroshot-v2.0` (NLI, 369 MB, MIT; 512 tokens) | one reason per matching label in `config.ZEROSHOT_LABELS`, plus counter-reasons | posts when downloaded | built, optional |
@@ -288,7 +288,7 @@ Each label is a hypothesis checked on its own, using the template "This LinkedIn
 *   **Counter label:** the first wording, "a specific first-hand account with concrete details", scored 0.98 on the generic post and 0.99 on the brag. That would have cancelled real reasons almost everywhere. "About a specific problem the author solved and how" scores 0.98 on the technical post and 0.17 or less on every slop sample. It misses the billing story (0.07), an accepted trade-off: wrongly cancelling a reason is worse than missing a counter-reason.
 *   **Not used:** "leadership advice" scored high on the listicles, but it describes a topic, not slop, and would flag good leadership posts too.
 
-**End-to-end result on those six posts:** billing story → no signs; generic listicle → Slop (clickbait opening and list of lessons); rejection story → Slop (6 reasons when the hashtag rule fired at 5; 5 reasons at the current 12-hashtag threshold); humble brag → Slop; sales pitch → some signs; technical post-mortem → no signs, with "but: describes a specific problem…".
+**End-to-end result on those six posts:** billing story → no signs; generic listicle → Slop (clickbait opening and list of lessons); rejection story → Slop (6 reasons when the hashtag rule fired at 5; 5 reasons at the current 8-hashtag threshold); humble brag → Slop; sales pitch → some signs; technical post-mortem → no signs, with "but: describes a specific problem…".
 
 **Cost:** all four models together take about 70 ms per post (warm, MPS), and the server uses 1.5 GB of memory.
 
