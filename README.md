@@ -96,6 +96,7 @@ The full design is in [specs/designs/unslop.md](specs/designs/unslop.md).
 | `ai-detector.py` | Command-line AI detector, with the same scores as the server |
 | `tests/` | pytest suite, and `fixtures/linkedin-sdui-feed.html` for checking the selectors |
 | `specs/` | The design document |
+| `assets/` | Screenshots used in this README |
 | `data/` | Your labelled posts (git ignores them; only the format example is committed) |
 
 ## Requirements
@@ -237,10 +238,43 @@ Neither label has been tested on real LinkedIn posts, so measure them before tru
 | AI badge appears but no slop label | Make sure **Check for slop** is on in the popup. If it is, the server may be running older code: stop it and start it again. |
 | Popup says "Using rules only" | The slop models aren't downloaded. Run `python scripts/download_model.py --with-signals` and restart the server. |
 | Popup says **0 posts found** on the feed | LinkedIn has probably changed its page. Update [`extension/src/selectors.js`](extension/src/selectors.js), the only file that knows LinkedIn's layout. Its header lists what it currently looks for. Check your changes by opening [`tests/fixtures/linkedin-sdui-feed.html`](tests/fixtures/linkedin-sdui-feed.html) in Chrome. |
-| `chrome-extension://invalid/` errors in the LinkedIn console | Those come from LinkedIn's own scripts probing for extensions, not from Unslop. You can ignore them. |
+| Hundreds of `chrome-extension://invalid/` errors in the LinkedIn console | LinkedIn checking for installed extensions, not Unslop. See [LinkedIn's console errors](#linkedins-console-errors). |
 | Server fails with `detector-config.json not found` | Run `python scripts/download_model.py`. |
 | Server is slow | Check the device in `/health`. `cpu` is slower than `mps` (Apple silicon) or `cuda`. Turning off the slop switch skips the slop models. |
 | Labels don't appear after you changed the code | Click the reload icon on the Unslop card in `chrome://extensions`, then reload the LinkedIn tab. |
+
+## LinkedIn's console errors
+
+If you open DevTools on LinkedIn, the console fills with hundreds of red lines like these:
+
+![Console full of "GET chrome-extension://invalid/ net::ERR_FAILED" errors](assets/console-extension-probes.png)
+
+**They don't come from Unslop, and nothing is broken.** LinkedIn's page code checks which extensions you have installed:
+
+1. It tries to load a file from each extension on a long list of known extension IDs, one `fetch` per extension.
+2. Chrome blocks every request for a file an extension hasn't made public, and logs the blocked request as `chrome-extension://invalid/` with `net::ERR_FAILED`.
+3. If a request succeeded instead, LinkedIn would know that extension is installed.
+
+Expand a line (click ▶) to see where it came from. The call stack shows `window.fetch` in LinkedIn's own bundled scripts (hashed names like `cub1r2m0leeq39spj64ukrqmv`), not in Unslop:
+
+![An expanded error showing window.fetch called from LinkedIn's bundled script](assets/console-probe-source.png)
+
+These errors are a good sign for Unslop. It makes no files public (its manifest has no `web_accessible_resources`), so these checks can't find it.
+
+### Hiding them
+
+You can't stop LinkedIn from making these checks, only stop the console from showing them. Use either:
+
+* **The filter box:** type `-chrome-extension` in the console's filter box. The leading minus hides matching lines, and the count of hidden lines appears on the right:
+
+  ![DevTools console filter set to -chrome-extension, with 138 messages hidden](assets/console-filter-hide.png)
+
+* **By source:** expand one line, right-click LinkedIn's script name in the call stack, and choose **Hide messages from …**.
+
+To check whether Unslop itself has logged anything, use either:
+
+* **The Errors button:** look for one on the Unslop card in `chrome://extensions`. No button means no errors.
+* **The filter box:** paste Unslop's ID, `ciidmjihkjmbphnihohomidofplelmcp`, into it to show only Unslop's messages.
 
 ## Running the tests
 
