@@ -37,7 +37,7 @@ ONE_LINE_MIN_PARAGRAPHS = 8
 ONE_LINE_SHARE = 0.6
 ONE_LINE_MAX_WORDS = 15
 EMOJI_BULLET_MIN = 3
-HASHTAG_MIN = 5
+HASHTAG_MIN = 12
 
 
 def rule_reasons(text: str) -> list[str]:

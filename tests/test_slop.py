@@ -28,10 +28,16 @@ def test_few_one_line_paragraphs_is_fine():
 
 
 def test_emoji_bullets_and_hashtags():
-    text = "Lessons:\n✅ Be kind\n✅ Ship fast\n👉 Learn daily\n#a #b #c #d #e"
+    tags = " ".join(f"#tag{i}" for i in range(12))
+    text = f"Lessons:\n✅ Be kind\n✅ Ship fast\n👉 Learn daily\n{tags}"
     reasons = rule_reasons(text)
     assert "3 emoji bullet points" in reasons
-    assert "5 hashtags" in reasons
+    assert "12 hashtags" in reasons
+
+
+def test_eleven_hashtags_is_fine():
+    tags = " ".join(f"#tag{i}" for i in range(11))
+    assert rule_reasons(f"A normal sentence about work.\n{tags}") == []
 
 
 def test_signal_reasons_only_for_low_and_likely():

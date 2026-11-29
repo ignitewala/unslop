@@ -35,7 +35,7 @@ Hover a badge to see the raw probability, the word and token counts, and the mod
 
 **Check for slop** is on by default. You can turn it off in the Unslop popup if you only want the AI badge. The label is **Slop**, **Some slop signs** or **No slop signs**, with the reasons printed underneath. Reasons come from:
 
-* **Rules you can check by eye:** engagement bait ("Agree?", "Repost if…", "Drop a…"), mostly one-line paragraphs, 3+ emoji bullet points, and 5+ hashtags.
+* **Rules you can check by eye:** engagement bait ("Agree?", "Repost if…", "Drop a…"), mostly one-line paragraphs, 3+ emoji bullet points, and 12+ hashtags.
 * **A zero-shot model,** [`MoritzLaurer/deberta-v3-base-zeroshot-v2.0`](https://huggingface.co/MoritzLaurer/deberta-v3-base-zeroshot-v2.0), which checks each post against labels written for LinkedIn:
 
   | Label | Counts as |
