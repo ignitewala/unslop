@@ -1,4 +1,7 @@
-fastapi>=0.110
+# Pinned together: newer FastAPI calls opentelemetry's get_logger with
+# positional args that newer opentelemetry-api rejects (500 on every request).
+fastapi==0.165.0
+opentelemetry-api==1.45.2
 uvicorn>=0.29
 torch>=2.2
 transformers>=4.48
